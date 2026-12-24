@@ -1,0 +1,95 @@
+name: Build Guma TV APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar proyecto
+        uses: actions/checkout@v4
+
+      - name: Preparar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Preparar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Descomprimir Guma TV
+        run: |
+          if [ -f "GUMA-TV-SUBIR-A-GITHUB.zip" ]; then
+            unzip -o GUMA-TV-SUBIR-A-GITHUB.zip
+          else
+            unzip -o *.zip
+          fi
+
+      - name: Instalar Capacitor y crear proyecto Android
+        run: |
+          npm install
+          npx cap add android
+          npx cap sync android
+
+      - name: Configurar iconos, TV y acceso HTTP
+        run: |
+          python3 - << 'EOF'
+          import os, shutil, re
+          from pathlib import Path
+
+          res = Path('android/app/src/main/res')
+          drawable = res / 'drawable'
+          drawable.mkdir(parents=True, exist_ok=True)
+          banner = Path('android_tv_files/tv_banner.jpg')
+          if banner.exists():
+              shutil.copy2(banner, drawable / 'tv_banner.jpg')
+
+          icon = Path('www/icon-512.png')
+          if icon.exists():
+              anydpi = res / 'mipmap-anydpi-v26'
+              if anydpi.exists():
+                  shutil.rmtree(anydpi)
+              for d in res.glob('mipmap-*'):
+                  if d.is_dir():
+                      shutil.copy2(icon, d / 'ic_launcher.png')
+                      shutil.copy2(icon, d / 'ic_launcher_round.png')
+
+          manifest = Path('android/app/src/main/AndroidManifest.xml')
+          xml = manifest.read_text(encoding='utf-8')
+          if 'usesCleartextTraffic' not in xml:
+              xml = xml.replace('<application', '<application\n        android:usesCleartextTraffic="true"', 1)
+          if 'android:banner=' not in xml and banner.exists():
+              xml = xml.replace('<application', '<application\n        android:banner="@drawable/tv_banner"', 1)
+          features = ''
+          if 'android.hardware.touchscreen' not in xml:
+              features += '\n    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />'
+          if 'android.software.leanback' not in xml:
+              features += '\n    <uses-feature android:name="android.software.leanback" android:required="false" />'
+          if features:
+              xml = xml.replace('</manifest>', features + '\n</manifest>', 1)
+          if 'LEANBACK_LAUNCHER' not in xml:
+              xml = xml.replace(
+                  'android.intent.category.LAUNCHER" />',
+                  'android.intent.category.LAUNCHER" />\n                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />',
+                  1
+              )
+          manifest.write_text(xml, encoding='utf-8')
+          EOF
+
+      - name: Compilar APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Guardar Guma TV APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Guma-TV-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
