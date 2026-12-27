@@ -73,12 +73,11 @@ jobs:
           if 'LEANBACK_LAUNCHER' not in xml:
               xml = xml.replace(
                   'android.intent.category.LAUNCHER" />',
-                  'android.intent.category.LAUNCHER" />\n                <category android.intent.category.LEANBACK_LAUNCHER" />'.replace('android.intent.category.LEANBACK_LAUNCHER"', 'android.intent.category.LEANBACK_LAUNCHER"'),
+                  'android.intent.category.LAUNCHER" />\n                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />',
                   1
               )
           manifest.write_text(xml, encoding='utf-8')
 
-          # Permitir sonido de inicio automatico en Android WebView
           for java_file in Path('android/app/src/main/java').rglob('MainActivity.java'):
               src = java_file.read_text(encoding='utf-8')
               if 'setMediaPlaybackRequiresUserGesture' not in src:
