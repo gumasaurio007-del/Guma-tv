@@ -1,4 +1,4 @@
-name: Build Guma TV APK
+name: Build GUMA ULTIMA VERSION APK
 
 on:
   push:
@@ -23,13 +23,10 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Descomprimir Guma TV
+      - name: Descomprimir GUMA-ULTIMA-VERSION.zip
         run: |
-          if [ -f "GUMA-TV-SUBIR-A-GITHUB.zip" ]; then
-            unzip -o GUMA-TV-SUBIR-A-GITHUB.zip
-          else
-            unzip -o *.zip
-          fi
+          rm -rf www android_tv_files capacitor.config.json package.json android
+          unzip -o GUMA-ULTIMA-VERSION.zip
 
       - name: Instalar Capacitor y crear proyecto Android
         run: |
@@ -37,10 +34,10 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Configurar iconos, TV y acceso HTTP
+      - name: Configurar iconos, TV, audio automatico y HTTP
         run: |
           python3 - << 'EOF'
-          import os, shutil, re
+          import shutil
           from pathlib import Path
 
           res = Path('android/app/src/main/res')
@@ -76,10 +73,26 @@ jobs:
           if 'LEANBACK_LAUNCHER' not in xml:
               xml = xml.replace(
                   'android.intent.category.LAUNCHER" />',
-                  'android.intent.category.LAUNCHER" />\n                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />',
+                  'android.intent.category.LAUNCHER" />\n                <category android.intent.category.LEANBACK_LAUNCHER" />'.replace('android.intent.category.LEANBACK_LAUNCHER"', 'android.intent.category.LEANBACK_LAUNCHER"'),
                   1
               )
           manifest.write_text(xml, encoding='utf-8')
+
+          # Permitir sonido de inicio automatico en Android WebView
+          for java_file in Path('android/app/src/main/java').rglob('MainActivity.java'):
+              src = java_file.read_text(encoding='utf-8')
+              if 'setMediaPlaybackRequiresUserGesture' not in src:
+                  patch = (
+                      "\n    @Override\n"
+                      "    public void onStart() {\n"
+                      "        super.onStart();\n"
+                      "        if (this.bridge != null && this.bridge.getWebView() != null) {\n"
+                      "            this.bridge.getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);\n"
+                      "        }\n"
+                      "    }\n"
+                  )
+                  src = src.replace('}', patch + '}', 1)
+                  java_file.write_text(src, encoding='utf-8')
           EOF
 
       - name: Compilar APK
@@ -88,8 +101,8 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Guardar Guma TV APK
+      - name: Guardar GUMA ULTIMA VERSION APK
         uses: actions/upload-artifact@v4
         with:
-          name: Guma-TV-APK
+          name: GUMA-ULTIMA-VERSION-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
